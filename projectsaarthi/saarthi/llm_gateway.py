@@ -1,12 +1,34 @@
-
 import os
 import time
 
 from dotenv import load_dotenv
-from litellm import completion
+from litellm import completion, RateLimitError
 from contracts import LLMResult
 
 load_dotenv(".env", override=True)
+
+
+def completion_with_retry(
+    max_attempts: int = 3,
+    initial_delay: float = 20,
+    **kwargs
+):
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return completion(**kwargs)
+
+        except RateLimitError:
+            if attempt == max_attempts:
+                raise
+
+            delay = initial_delay * (2 ** (attempt - 1))
+
+            print(
+                f"Rate limit reached. "
+                f"Retrying in {delay} seconds..."
+            )
+
+            time.sleep(delay)
 
 
 def call_llm_result(
@@ -17,7 +39,7 @@ def call_llm_result(
 
     start_time = time.perf_counter()
 
-    response = completion(
+    response = completion_with_retry(
         model=os.environ["LLM_MODEL"],
         messages=[
             {"role": "user", "content": prompt}
